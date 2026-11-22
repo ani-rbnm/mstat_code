@@ -151,50 +151,111 @@ warn2error(
 )
 ```
 
-
-```{r}
-# ex <- rlang::expr(x + y)
-ex <- "x + y"
-fn <- function(ex) {
-  x <- 10
-  y <- 20
-  rlang::enexpr(ex)
-}
-fn(!!ex)
-
-```
+* getting an element from a list of lists
 
 
 ```{r}
-vals <- c(2, 4, 1, 8, -1, 11, 9)
-w <- 2
-x <- 1
-
-fn <- function(v1, v2) {  
-  rlang::quo(!!rlang::enquo(v1) >= !!v2)  |> rlang::eval_tidy()
-}
-fn(vals + w,5) 
-```
-
-
-```{r}
-rowperf <- bench::press(
-  p = seq(500, 5000, length.out = 10),
-  {
-    mat <- tcrossprod(rnorm(p), rnorm(p))
-    bench::mark(mat |> rowSums(), mat |> apply(1,sum))
-  }
+l = list(
+  list(x = 1, y = c(2,1), z = 10),
+  list(x = 2, y = c(3,1), z = 10),
+  list(x = 3, y = c(4,1, 2), z = 12),
+  list(x = 4)
 )
 
-rowperf
+l |> purrr::map(list("y",1), .default = NA)
+```
+* Demonstration of `split` and directory creation and file writing
 
+```{r}
+tdir <- "testdir1"
+if (dir.exists(tdir)) fs::dir_delete(tdir) 
+
+dir.create(tdir)
+vals <- mtcars |> split(mtcars$cyl)
+files <- file.path(tdir, paste0("cyl-",names(vals), ".csv"))
+purrr::walk2(vals, files, write.csv)
+
+dir(tdir)
+
+```
+
+* passing named arguments through `pmap`. needs to pass named list to `pmap_dbl`
+
+
+```{r}
+trims <- list(trim = c(0.01, 0.1, 0.2, 0.3, 0.4))
+trims |> purrr::pmap_dbl(mean, runif(1000), na.rm = T)
+```
+
+* Run model in `split` values and get the `adj.r.squared`
+
+
+```{r}
+mtcars |>
+  split(mtcars$cyl) |>
+  purrr::map(\(x) lm(mpg ~ wt, data = x) |> summary()) |>
+  purrr::map_dbl("adj.r.squared")
+```
+
+* sd of all numeric columns of palmerpenguins::penguins. Also get the number of levels of each
+factor column
+
+
+```{r}
+pgs <- palmerpenguins::penguins
+
+pgs |>
+  # dplyr::select(where(is.numeric)) |>
+  Filter(f = is.numeric) |>
+  purrr::map_dbl(sd, na.rm = T)
 ```
 
 
 ```{r}
-rowperf |>
-  ggplot(aes(x = p, y = as.numeric(median), colour = as.character(expression))) +
-  geom_point() +
-  geom_line()
+cols <- pgs |> lapply(is.numeric) |> unlist()
+pgs[cols] |> lapply(sd, na.rm = T) |> unlist()
 ```
 
+
+```{r}
+pgs |>
+  Filter(f = is.factor) |>
+  purrr::map_dbl(\(x) x |> levels() |> length())
+```
+
+* bootstrap sample of mtcars, fit mpg @ disp and get adj.r.squared fro meach
+
+
+```{r}
+purrr::map(1:10, \(x) mtcars[sample(nrow(mtcars), replace = TRUE), ]) |>
+  purrr::map(\(.x) lm(mpg ~ disp, data = .x) |> summary()) |>
+  purrr::map_dbl("adj.r.squared")
+```
+
+* Using `tapply`
+
+
+```{r}
+d <- data.frame(
+  gender = c("M", "M", "F", "M", "F", "F"),
+  age = c(47, 59, 21, 32, 33, 24), 
+  income = c(55000, 88000, 32450, 76500, 123000, 45650)
+)
+
+d$over <- ifelse(d$age > 25, 1, 0)
+
+d$income |> tapply(list(d$gender, d$over), mean, na.rm = T)
+```
+
+* use function factory in ggplot to adjust scale values
+
+
+```{r}
+y <- c(12345, 123456, 1234567)
+df <- data.frame(x = 1, y = y)
+df |>
+  ggplot(aes(x, y)) +
+  geom_point() +
+  scale_y_continuous(NULL, labels = scales::number_format(scale = 1e-3, suffix = "K")) 
+  
+```
