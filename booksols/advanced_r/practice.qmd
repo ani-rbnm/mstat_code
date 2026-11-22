@@ -15,6 +15,7 @@ format:
 
 ```{r}
 library(tibble)
+library(ggplot2)
 ```
 ```{r}
 df <- data.frame(matrix(runif(5 * 10), ncol = 5))
@@ -129,5 +130,71 @@ ffac <- function() {
 
 ffac()()
 
+```
+* Conditional - warn2error
+
+
+```{r}
+warn2error <- function(expr) {
+  (
+    warning = \(cnd) cat(paste0("The Error is:", conditionMessage(cnd), ":********")),
+    expr
+  )
+}
+
+warn2error(
+  {
+    x <- 2^4
+    warning("Hello")
+    print("I am here")
+  }
+)
+```
+
+
+```{r}
+# ex <- rlang::expr(x + y)
+ex <- "x + y"
+fn <- function(ex) {
+  x <- 10
+  y <- 20
+  rlang::enexpr(ex)
+}
+fn(!!ex)
+
+```
+
+
+```{r}
+vals <- c(2, 4, 1, 8, -1, 11, 9)
+w <- 2
+x <- 1
+
+fn <- function(v1, v2) {  
+  rlang::quo(!!rlang::enquo(v1) >= !!v2)  |> rlang::eval_tidy()
+}
+fn(vals + w,5) 
+```
+
+
+```{r}
+rowperf <- bench::press(
+  p = seq(500, 5000, length.out = 10),
+  {
+    mat <- tcrossprod(rnorm(p), rnorm(p))
+    bench::mark(mat |> rowSums(), mat |> apply(1,sum))
+  }
+)
+
+rowperf
+
+```
+
+
+```{r}
+rowperf |>
+  ggplot(aes(x = p, y = as.numeric(median), colour = as.character(expression))) +
+  geom_point() +
+  geom_line()
 ```
 
