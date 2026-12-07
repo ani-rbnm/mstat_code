@@ -1,38 +1,85 @@
 ---
-<<<<<<< HEAD
 title: Hypermodel py tooling notes
-format: html
+format: 
+  html:
+    css: styles.css
+    number-sections: true
+  pdf:
+    include-in-header:
+      text: |
+        \input{preamble.tex}
 ---
+[Q. Difference between python installation and Virtual environment?]{.question}
 
-#### Getting builtin module specs
+  - interpreter of VE is a [symbolic link]{.warning} to that of the installation.
+  - VE **does not** have its own [standard library module]{.warning}. It points to that of installation using `sys.path`
+  - Each has its own [third party modules]{.key}.
+
+# Types of [modules]{.key}
+
+|Type of Module| Details|
+|---|---|
+Simple | A file. Variables in module `sample.py` created under namespace `sample`
+package | Folder with `__init__.py`. Folder has multiple simple modules with namespace `package.sample`
+namespace package | Folder **without** `__init__.py`
+extension | Files with `*.so` extension. Usually built using C etc.
+built-in | Compiled into the interpreter. Eg. `sys`
+frozen | Written in python, but bytecode packaged with the interpreter. Eg. `os`, `io`
+
+(@) Getting [standard library]{.key} module specs
 
 ```{python}
 import sys
 import importlib.util
 
-for name in sorted(sys.stdlib_module_names):
+# Only getting the first 10
+for name in sorted(sys.stdlib_module_names)[:10]:
   if spec := importlib.util.find_spec(name):
     print(f"{name:30} {spec.origin}")
 ```
-#### Getting packages installed in an environment
+(@) Getting various variables using `sys`
 
+
+```{python}
+print(sys.version_info)
+print(sys.implementation.name)
+print(sys.implementation.version)
+print(sys.executable)
+print(sys.prefix)
+print(sys.path)
+# Print the name of all built-in modules
+print(sys.builtin_module_names)
+```
+
+(@) Getting packages installed in an environment
 
 ```{python}
 import importlib.metadata
 
 distributions = importlib.metadata.distributions()
 
-for distribution in sorted(distributions, key= lambda d: d.name):
+for distribution in sorted(distributions, key= lambda d: d.name)[:10]:
   print(f"{distribution.name:30} {distribution.version}")
-=======
-title: hypmod py tooling notes
-format: html
----
-
-
-```{python}
-import sys
-print(sys.path)
-print(sys.implementation)
->>>>>>> 0aa1a685363255a88f4700c47f6782435681f6cf
 ```
+(@) [Every interpreter knows its environment]{.key}
+
+# Environment types
+
+  - [Installation environment]{.key}
+    - [System-wide]{.key} installation environment
+    - [Per-user]{.key}: Typically in `~/.local/bin` and `~/.local/lib/python<x.y>`
+
+  - [Virtual environment]{.key}
+
+
+[Q. How do we install in the per user environment?]{.question} 
+
+`python -m pip --user <installation package>`
+Also, the per-user environment will be attempted when [pip fails to install in system-wide environment while being invoked from outside a virtual environment]{.warning}.
+
+(@) Shortcomings of per-user environment
+  - Modules from system-wide are still imported if not overshadowed by packages of the same name in the user environment.
+  - No application based isolation of package dependencies.
+
+(@) Virtual environment configuration file: `pyvenv.cfg`
+
