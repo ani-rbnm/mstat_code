@@ -83,3 +83,24 @@ Also, the per-user environment will be attempted when [pip fails to install in s
 
 (@) Virtual environment configuration file: `pyvenv.cfg`
 
+# Constructing `site.path`
+
+- `site.path` is used to look for modules by the `import` mechanism, which is executed through the  `importlib` package. 
+- First occurance within this path is used by the import mechanism when searching for a module.
+
+## Construction of `site.path`
+
+
+```{mermaid}
+sequenceDiagram
+  autonumber
+  actor A as Interpreter
+  participant B as Built-in logic
+  participant C as site module
+
+  A ->> B:
+  B ->> B: Directory where script is executed or pwd if python -m pkg is used
+
+
+
+```
