@@ -98,9 +98,156 @@ sequenceDiagram
   participant B as Built-in logic
   participant C as site module
 
-  A ->> B:
-  B ->> B: Directory where script is executed or pwd if python -m pkg is used
-
-
+  A->>B: invoke
+  alt If `-PI` options not used
+    B->>B: Add current script dir path
+    B->>B: Add PYTHONPATH
+  end
+  B->>B: Add standard lib path.<br> Uses landmarks like `pyvenv.cfg`
+  B->>C: import
+  C->>C: Add `site-packages` of appropriate environment
+  C->>C: Add each entry of `*.pth` in `site-packages` as separate entry
+  C->>C: Load `sitecustomize` and `usercustomize` modules for sysadmin customisations
+  C-->>A: Return
 
 ```
+
+# Import Mechanism - importing modules from `sys.path`
+
+- Interpreter uses `importlib` package for import mechanism.
+- 2 step process:
+  - [Find]{.key}
+    - Uses finders one by one
+    - Finders registered in `sys.meta_path`
+    - When finder also acts as loader, it is called an [importer]{.key}
+    - Main finders: `importlib.machinery.BuiltinImporter`, `importlib.machinery.FrozenImporter` and `importlib.machinery.PathFinder`
+    - When `PathFinder` is used, it delegates based on filetype to [Path entry finder]{.key}
+    - Types of path entry finders: `importlib.machinery.FileFinder`, `zipimport.zipimporter`
+    - Constructs a [spec]{.key} object and returns to the interpreter. Main contents of the **spec** object:
+      - module name
+      - path 
+      - appropriate loader class
+  - [Load]{.key}
+    - Interpreter creates a module object, `exec_module` of loader is called creating attributes of the module object.
+    - appropriate loaders: `importlib.machinery.SourceFileLoader`, `i.m.SourcelessFileLoader`, `i.m.ExtensionFileLoader`
+
+## Module attributes created
+
+|Name | Module attribute | Spec object attribute|
+|---|---|---|
+Spec object | `__spec__` ||
+Loader name | `__loader__` | `loader`
+Fully qualified module name | `__name__` | `name`
+Module file path | `__file__` | `origin`
+Submodule search location | `__path__` | `submodule_search_locations`
+Location of compiles modules | `__cache__` | `cache`
+Fully qualified containing package | `__package__` | `parent`
+
+[Q. How to quickly get the contents of `sys.path`?]{.question}
+Run the `site` module. `python -m site`
+
+(@) `build` is a [build frontend]{.key}. This is based on the [build frontend/ build backend]{.warning} architecture.
+
+(@) Difference between [wheel]{.key} and [Sdist]{.key} is that wheel is the compiled version of the package whereas sdist 
+is the source distribution. This is exactly the same for pure python modules, but not so when the package contains code that needs
+to be compiled.
+
+# Significance of `__init__.py` and `__main__.py` in a package module
+
+(@) Suppose the project structure is:
+```{linux}
+myproject
+|__ pyproject.toml
+|__ calculator
+    |__ __init__.py
+    |__ __main__.py
+    |__ cls.py
+    |__ arithmetic.py
+```
+
+```{linux}
+# arithmatic.py
+def add(x, y):
+  return x + y
+def subtract(x, y):
+  return x - y
+
+# cls.py
+from . import add, subtract
+def mymain():
+  print("f{add(10,20)}")
+
+# __init__.py
+from .arithmetic import add, subtract
+__all__ = ["add", "subtract"]
+
+# __main__.py
+from .cls import mymain
+if __name__ == "__main__":
+  mymain()
+
+# pyproject.toml
+[project]
+name = "mycalc"
+version = "0.1"
+[project.scripts]
+mycalc = "calculator.cls:mymain"
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+```
+
+## Purpose of `__init__.py` and `__main__.py`
+
+[__ init __.py]{.key}
+
+  - To mark the enclosing folder as a [package module]{.key}
+  - To run initialisation tasks when `python -m calculator` or `import calculator` is called. It is called as part of the import process.
+  - Expose interfaces from the simple modules within the package to the public.
+
+
+[__ main __.py]{.key}
+
+  - To identify program to be run when the enclosing package module is run as a script `python -m calculator`
+  - This is [different from the entrypoint script]{.warning} which might run an inner function directly. 
+
+
+|Invocation |`__init__.py` called? | `__main__.py` called? |`__name__` | 
+|---|---|---|---|
+`python -m calculator` | yes | yes | `__main__` 
+`python -m calculator.__main__` | yes | yes | `calculator.__main__` 
+`python -m calculator.arithmetic`| yes | no | `calculator.arithmetic` 
+`import calculator` | yes | no | `calculator`
+`import calculator.__main__` | yes | no | `calculator.__main__`
+`import calculator.arithmetic` | yes | no | `calculator.arithmetic`
+
+## Module object construction sequence
+
+```{mermaid}
+%%| fig-width: 8
+%%| fig-align: center
+
+---
+config:
+  markdownAutoWrap: false
+  flowchart:
+    wrappingWidth: 500
+    padding: 10
+    nodeSpacing: 20
+    rankSpacing: 20
+---
+
+flowchart TD
+
+A(["import OR python -m calculator"]) --> B["Find parent package<br>Search using sys.path<br>ModuleSpec(#quot;calculator#quot;, ...)"]
+B --> C["Create package module object<br>Register in sys.modules[#quot;calculator#quot;]"]
+C --> D["Execute __ init#95;_ .py<br>Namespace: calculator. #95;#95;dict #95;#95;"]
+D --> E["Find submodule<br>search using calculator.__ path__<br>ModuleSpec(#quot;calculator.arithmetic#quot;)"]
+E --> F["Create submodule object<br>Register in sys.modules[#quot;calculator.arithmetic#quot;]"]
+F --> G["Execute arithmetic.py<br>Namespace: calculator.arithmetic. #95;#95;dict #95;#95;"]
+G --> H["Bind submodule to parent<br>calculator.arithmetic = sys.modules[#quot;calculator.arithmetic#quot;]"]
+H --> I["Bind calculator object to the importing namespace"]
+I --> J([stop])
+```
+
+

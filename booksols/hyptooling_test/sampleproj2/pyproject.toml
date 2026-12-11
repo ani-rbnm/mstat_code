@@ -1,0 +1,13 @@
+[project]
+name = "mycalc"
+version = "0.1"
+
+[project.scripts]
+mycalc = "calculator.cls:mymain"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["calculator"]
